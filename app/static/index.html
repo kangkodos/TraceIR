@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Offline ATR-FTIR Triage Sidecar</title>
+  <style>
+    :root {
+      --bg: #0b111b;
+      --panel: #131c2b;
+      --panel-alt: #182336;
+      --border: #27344d;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --crimson: #ef4444;
+      --crimson-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --blue: #38bdf8;
+      --blue-bg: rgba(56, 189, 248, 0.12);
+      --teal: #2dd4bf;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 18px 22px 36px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: 1.28rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .title-block p {
+      margin: 3px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .badge-offline {
+      color: var(--teal);
+      border-color: rgba(45, 212, 191, 0.45);
+      background: rgba(45, 212, 191, 0.1);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .grid-top {
+      display: grid;
+      grid-template-columns: 1.05fr 1.25fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-top, .grid-main { grid-template-columns: 1fr !important; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .dropzone {
+      border: 2px dashed #36496b;
+      border-radius: 8px;
+      padding: 20px 16px;
+      text-align: center;
+      background: var(--panel-alt);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone strong { display: block; font-size: 0.98rem; margin-bottom: 4px; }
+    .dropzone span { font-size: 0.82rem; color: var(--muted); }
+
+    .watch-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      align-items: center;
+    }
+
+    .watch-bar input {
+      flex: 1;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.83rem;
+    }
+
+    button {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid #354766;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: #0284c7;
+      border-color: #0ea5e9;
+      color: #ffffff;
+    }
+
+    .demo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .demo-btn {
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .demo-btn .d-title { display: block; font-weight: 700; font-size: 0.88rem; color: var(--text); }
+    .demo-btn .d-desc { display: block; font-size: 0.78rem; color: var(--muted); margin-top: 2px; font-weight: 400; }
+
+    .triage-banner {
+      border-radius: 10px;
+      padding: 16px 18px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+
+    .triage-TRACE_ACTIVE_FLAGGED {
+      background: var(--crimson-bg);
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+
+    .triage-UNIDENTIFIED_COMPONENT {
+      background: var(--amber-bg);
+      border-color: rgba(245, 158, 11, 0.55);
+    }
+
+    .triage-BULK_MATCHED_VERIFY {
+      background: var(--blue-bg);
+      border-color: rgba(56, 189, 248, 0.48);
+    }
+
+    .status-pill {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 5px;
+      margin-bottom: 6px;
+      background: rgba(11, 17, 27, 0.55);
+    }
+
+    .triage-banner h2 {
+      margin: 0 0 6px;
+      font-size: 1.12rem;
+    }
+
+    .triage-banner p {
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+    }
+
+    .two-col-lists {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .two-col-lists { grid-template-columns: 1fr; }
+    }
+
+    .sub-box {
+      background: rgba(11, 17, 27, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .sub-box h3 {
+      margin: 0 0 6px;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .sub-box ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.85rem;
+    }
+
+    .sub-box li + li { margin-top: 4px; }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      gap: 16px;
+    }
+
+    .chart-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .chart-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      align-items: center;
+    }
+
+    .chart-toggles label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 3px;
+      display: inline-block;
+      border-radius: 2px;
+    }
+
+    #spectrumCanvas {
+      width: 100%;
+      height: 350px;
+      display: block;
+      background: #090e17;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: crosshair;
+    }
+
+    .readout {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      min-height: 1.2em;
+    }
+
+    .meter-wrap {
+      margin-bottom: 16px;
+    }
+
+    .meter-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    .meter-prob {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    .meter-track {
+      position: relative;
+      height: 16px;
+      background: #090e17;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: visible;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .meter-thresh {
+      position: absolute;
+      left: 50%;
+      top: -4px;
+      bottom: -4px;
+      width: 2px;
+      background: #f8fafc;
+    }
+
+    .meter-meta {
+      margin-top: 6px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    details.diag-box {
+      margin-top: 10px;
+      background: #090e17;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+
+    details.diag-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      margin-top: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+    }
+
+    .comp-row {
+      margin-bottom: 9px;
+    }
+
+    .comp-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      margin-bottom: 3px;
+    }
+
+    .comp-bar-bg {
+      height: 9px;
+      background: #090e17;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .comp-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      font-size: 0.76rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    .footnote {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .summary-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    pre.json-box {
+      background: #090e17;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-size: 0.74rem;
+      overflow-x: auto;
+      max-height: 150px;
+      margin: 8px 0 0;
+      color: #cbd5e1;
+    }
+
+    .hidden { display: none; }
+    .err-msg {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-block">
+        <h1>Open ATR-FTIR Drug-Checking Triage Sidecar</h1>
+        <p>Beer-Lambert preprocessing • 24-compound open NNLS unmixing • 1D-CNN trace-fentanyl screening</p>
+      </div>
+      <div class="badges">
+        <span class="badge badge-offline"><span class="dot"></span>OFFLINE • RAM-ONLY • ZERO DISK LOGGING</span>
+        <span class="badge" id="watchBadge"><span class="dot" style="color:#93a4be"></span>WATCH FOLDER: IDLE</span>
+        <span class="badge" id="backendBadge">BACKEND: ...</span>
+      </div>
+    </header>
+
+    <div class="grid-top">
+      <div class="card">
+        <div class="card-title">1. Scan Ingestion (Passive Local File or Drop Zone)</div>
+        <div class="dropzone" id="dropzone">
+          <strong>Drop .jdx, .dx, or Bruker .0 / .1 spectrum here</strong>
+          <span>Processed strictly in RAM — never saved to disk or sent over any network</span>
+          <input type="file" id="fileInput" accept=".jdx,.dx,.0,.1,.2" class="hidden" />
+        </div>
+        <div class="watch-bar">
+          <input type="text" id="watchDirInput" placeholder="Optional local watch folder path (e.g. C:\OPUS\exports)" />
+          <button type="button" id="watchAttachBtn">Attach Folder</button>
+          <button type="button" id="watchClearBtn">Pause</button>
+        </div>
+        <div id="errorBanner" class="err-msg hidden"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">2. Load Demo Sample (Held-Out BC Dataset)</div>
+        <div class="demo-list" id="demoList">
+          <span style="font-size:0.84rem;color:var(--muted);">Loading demo buttons...</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="emptyState" class="card" style="text-align:center; padding:32px; color:var(--muted);">
+      Drop an exported ATR-FTIR spectrum above or click a curated demo sample to run local triage.
+    </div>
+
+    <div id="resultsArea" class="hidden">
+      <div id="triageBanner" class="triage-banner">
+        <span class="status-pill" id="statusPill"></span>
+        <h2 id="headlineText"></h2>
+        <p id="summaryText"></p>
+        <div class="two-col-lists">
+          <div class="sub-box">
+            <h3>Recommended Clinic Actions</h3>
+            <ul id="actionsList"></ul>
+          </div>
+          <div class="sub-box">
+            <h3>Client Talking Points (3-Minute Check-In)</h3>
+            <ul id="talkingList"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-main">
+        <div class="card">
+          <div class="chart-toolbar">
+            <div class="card-title" style="margin:0;">Interactive ATR-FTIR Spectrum &amp; NNLS Residual</div>
+            <div class="chart-toggles">
+              <label><input type="checkbox" id="chkObs" checked /><span class="swatch" style="background:#38bdf8"></span>Observed</label>
+              <label><input type="checkbox" id="chkRec" checked /><span class="swatch" style="background:#f59e0b"></span>NNLS Fit</label>
+              <label><input type="checkbox" id="chkRes" checked /><span class="swatch" style="background:#ef4444"></span>Residual</label>
+              <button type="button" id="zoomBtn">Zoom: Fingerprint (1800–600)</button>
+            </div>
+          </div>
+          <canvas id="spectrumCanvas"></canvas>
+          <div class="readout" id="hoverReadout">Hover over spectrum to inspect wavenumber (cm⁻¹) and absorbance traces.</div>
+        </div>
+
+        <div class="card">
+          <div class="meter-wrap">
+            <div class="card-title">1D-CNN Trace Fentanyl Screening</div>
+            <div class="meter-header">
+              <span class="meter-prob" id="mlSignalTier">--</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill" id="meterFill" style="width:0%"></div>
+              <div class="meter-thresh" id="meterThresh" title="Calibrated alert boundary (≥97% validation sensitivity)"></div>
+            </div>
+            <div class="meter-meta">
+              <span>Below Alert</span>
+              <span style="color:#e2e8f0;font-weight:600;">Alert Boundary (≥97% Recall)</span>
+              <span>Elevated Signal</span>
+            </div>
+            <details class="diag-box">
+              <summary>Model Diagnostics</summary>
+              <div class="diag-grid">
+                <div>Raw probability: <span id="diagProb">--</span></div>
+                <div>Calibrated cutoff: <span id="diagCutoff">--</span></div>
+                <div>Raw logit: <span id="diagLogit">--</span></div>
+                <div>Runtime: <span id="diagRuntime">--</span></div>
+              </div>
+            </details>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:12px;">
+            <div class="card-title" style="display:flex;justify-content:space-between;">
+              <span>Open-Library Bulk Matches</span>
+              <span id="r2Text" style="color:var(--text);">R² = --</span>
+            </div>
+            <div id="componentsBox"></div>
+            <div class="footnote">Relative normalized spectral contribution — not mass % w/w.</div>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
+            <div class="card-title">Unexplained Residual Bands</div>
+            <div id="peaksBox" class="chip-row"></div>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:12px; margin-top:12px;">
+            <div class="summary-actions">
+              <button type="button" class="primary" id="copyJsonBtn">Copy Anonymized Summary JSON</button>
+              <span id="copyStatus" style="font-size:0.78rem;color:var(--teal);"></span>
+            </div>
+            <pre class="json-box" id="anonJsonPreview"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      let currentReport = null;
+      let fpZoomOnly = false;
+      let lastWatchEventId = 0;
+      let hoverWn = null;
+
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("fileInput");
+      const errorBanner = document.getElementById("errorBanner");
+      const watchBadge = document.getElementById("watchBadge");
+      const backendBadge = document.getElementById("backendBadge");
+      const watchDirInput = document.getElementById("watchDirInput");
+      const canvas = document.getElementById("spectrumCanvas");
+      const readout = document.getElementById("hoverReadout");
+      const zoomBtn = document.getElementById("zoomBtn");
+
+      function showError(msg) {
+        if (!msg) {
+          errorBanner.classList.add("hidden");
+          errorBanner.textContent = "";
+        } else {
+          errorBanner.textContent = msg;
+          errorBanner.classList.remove("hidden");
+        }
+      }
+
+      async function loadHealthAndDemos() {
+        try {
+          const res = await fetch("/api/health");
+          if (res.ok) {
+            const h = await res.json();
+            backendBadge.textContent = "ML: " + h.ml_backend.toUpperCase() + " (" + h.reference_count + " refs)";
+            updateWatchBadge(h.watch_folder);
+            if (h.watch_folder && h.watch_folder.watch_dir) {
+              watchDirInput.value = h.watch_folder.watch_dir;
+            }
+            lastWatchEventId = (h.watch_folder && h.watch_folder.event_id) || 0;
+          }
+        } catch (err) {
+          backendBadge.textContent = "BACKEND: OFFLINE ERROR";
+        }
+
+        try {
+          const res = await fetch("/api/demos");
+          const data = await res.json();
+          const demoList = document.getElementById("demoList");
+          demoList.innerHTML = "";
+          for (const d of data.demos || []) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "demo-btn";
+            const t = document.createElement("span");
+            t.className = "d-title";
+            t.textContent = d.label;
+            const desc = document.createElement("span");
+            desc.className = "d-desc";
+            desc.textContent = d.description;
+            btn.appendChild(t);
+            btn.appendChild(desc);
+            btn.addEventListener("click", () => runDemo(d.id));
+            demoList.appendChild(btn);
+          }
+        } catch (err) {
+          document.getElementById("demoList").textContent = "No demo samples available.";
+        }
+      }
+
+      function updateWatchBadge(w) {
+        if (!w || !w.enabled) {
+          watchBadge.innerHTML = '<span class="dot" style="color:#93a4be"></span>WATCH FOLDER: PAUSED';
+          watchBadge.style.color = "#93a4be";
+        } else if (w.last_error) {
+          watchBadge.innerHTML = '<span class="dot" style="color:#f59e0b"></span>WATCH ERROR';
+          watchBadge.style.color = "#fcd34d";
+        } else {
+          watchBadge.innerHTML = '<span class="dot" style="color:#2dd4bf"></span>WATCHING LOCAL FOLDER';
+          watchBadge.style.color = "#2dd4bf";
+        }
+      }
+
+      async function uploadFile(file) {
+        showError("");
+        if (window.location.protocol === "file:") {
+          showError(
+            "Page was opened directly from disk (file://). Start the local sidecar (`uvicorn app.main:app --host 127.0.0.1 --port 8765`) and open 127.0.0.1:8765 in your browser."
+          );
+          return;
+        }
+        try {
+          const buf = await file.arrayBuffer();
+          const blob = new Blob([buf], { type: "application/octet-stream" });
+          const form = new FormData();
+          form.append("file", blob, file.name || "scan.dx");
+          const res = await fetch("/api/analyze", { method: "POST", body: form });
+          const body = await res.json();
+          if (!res.ok) {
+            showError(body.detail || "Failed to analyze spectrum.");
+            return;
+          }
+          renderReport(body);
+        } catch (err) {
+          showError(
+            "Local server unreachable (" +
+              err.message +
+              "). Verify uvicorn is running on 127.0.0.1:8765 and reload."
+          );
+        }
+      }
+
+      async function runDemo(demoId) {
+        showError("");
+        try {
+          const res = await fetch("/api/demo/" + encodeURIComponent(demoId), { method: "POST" });
+          const body = await res.json();
+          if (!res.ok) {
+            showError(body.detail || "Demo failed.");
+            return;
+          }
+          renderReport(body);
+        } catch (err) {
+          showError("Demo request failed: " + err.message);
+        }
+      }
+
+      function renderReport(r) {
+        currentReport = r;
+        document.getElementById("emptyState").classList.add("hidden");
+        document.getElementById("resultsArea").classList.remove("hidden");
+
+        const banner = document.getElementById("triageBanner");
+        banner.className = "triage-banner triage-" + r.status;
+        document.getElementById("statusPill").textContent = r.status.replace(/_/g, " ");
+        document.getElementById("headlineText").textContent = r.headline;
+        document.getElementById("summaryText").textContent = r.summary;
+
+        const actionsEl = document.getElementById("actionsList");
+        actionsEl.innerHTML = "";
+        for (const act of r.recommended_actions || []) {
+          const li = document.createElement("li");
+          li.textContent = act;
+          actionsEl.appendChild(li);
+        }
+
+        const talkEl = document.getElementById("talkingList");
+        talkEl.innerHTML = "";
+        for (const tp of r.client_talking_points || []) {
+          const li = document.createElement("li");
+          li.textContent = tp;
+          talkEl.appendChild(li);
+        }
+
+        const gaugePct = Math.max(0, Math.min(100, r.ml_risk_gauge_pct));
+        const tierEl = document.getElementById("mlSignalTier");
+        tierEl.textContent = r.ml_signal_tier;
+        tierEl.style.color = r.ml_above_threshold ? "#f87171" : "#38bdf8";
+
+        const fill = document.getElementById("meterFill");
+        fill.style.width = gaugePct.toFixed(1) + "%";
+        fill.style.background = r.ml_above_threshold ? "#ef4444" : "#38bdf8";
+        document.getElementById("meterThresh").style.left = "50%";
+
+        document.getElementById("diagProb").textContent =
+          (r.ml_probability * 100).toFixed(2) + "% (" + r.ml_probability.toFixed(4) + ")";
+        document.getElementById("diagCutoff").textContent = r.ml_threshold.toFixed(4);
+        document.getElementById("diagLogit").textContent = r.ml_logit.toFixed(4);
+        document.getElementById("diagRuntime").textContent =
+          r.ml_backend + " • " + r.ml_inference_ms.toFixed(2) + " ms";
+
+        document.getElementById("r2Text").textContent = "R² = " + r.r2_fingerprint.toFixed(3);
+        const compBox = document.getElementById("componentsBox");
+        compBox.innerHTML = "";
+        if (!r.components || r.components.length === 0) {
+          compBox.innerHTML = '<span style="font-size:0.82rem;color:var(--muted);">No library match >= 5% spectral weight.</span>';
+        } else {
+          for (const c of r.components) {
+            const row = document.createElement("div");
+            row.className = "comp-row";
+            const lbl = document.createElement("div");
+            lbl.className = "comp-label";
+            lbl.innerHTML = "<span></span><span></span>";
+            lbl.children[0].textContent = c.name;
+            lbl.children[1].textContent = (c.weight * 100).toFixed(1) + "%";
+            const bg = document.createElement("div");
+            bg.className = "comp-bar-bg";
+            const bar = document.createElement("div");
+            bar.className = "comp-bar-fill";
+            bar.style.width = Math.min(100, c.weight * 100).toFixed(1) + "%";
+            bg.appendChild(bar);
+            row.appendChild(lbl);
+            row.appendChild(bg);
+            compBox.appendChild(row);
+          }
+        }
+
+        const peaksBox = document.getElementById("peaksBox");
+        peaksBox.innerHTML = "";
+        if (!r.unexplained_peaks_cm1 || r.unexplained_peaks_cm1.length === 0) {
+          peaksBox.innerHTML = '<span style="font-size:0.8rem;color:var(--muted);">None above residual threshold.</span>';
+        } else {
+          for (const pk of r.unexplained_peaks_cm1) {
+            const chip = document.createElement("span");
+            chip.className = "chip";
+            chip.textContent = pk.toFixed(0) + " cm⁻¹";
+            peaksBox.appendChild(chip);
+          }
+        }
+
+        document.getElementById("anonJsonPreview").textContent = JSON.stringify(r.anonymized_summary, null, 2);
+        document.getElementById("copyStatus").textContent = "";
+        drawSpectrum();
+      }
+
+      function interpNearest(xs, ys, targetX) {
+        if (!xs || xs.length === 0) return null;
+        if (targetX < xs[0] || targetX > xs[xs.length - 1]) return null;
+        let lo = 0, hi = xs.length - 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (xs[mid] <= targetX) lo = mid;
+          else hi = mid;
+        }
+        return Math.abs(xs[lo] - targetX) <= Math.abs(xs[hi] - targetX) ? ys[lo] : ys[hi];
+      }
+
+      function drawSpectrum() {
+        if (!currentReport || !currentReport.plot) return;
+        const p = currentReport.plot;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(300, Math.floor(rect.width));
+        const h = 350;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 52, padR = 18, padT = 20, padB = 34;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        const xMaxWn = fpZoomOnly ? 1850 : 4000;
+        const xMinWn = fpZoomOnly ? 550 : 450;
+
+        const showObs = document.getElementById("chkObs").checked;
+        const showRec = document.getElementById("chkRec").checked;
+        const showRes = document.getElementById("chkRes").checked;
+
+        let yMin = 0.0, yMax = 0.2;
+        function scanRange(xs, ys) {
+          for (let i = 0; i < xs.length; i++) {
+            if (xs[i] >= xMinWn && xs[i] <= xMaxWn) {
+              if (ys[i] < yMin) yMin = ys[i];
+              if (ys[i] > yMax) yMax = ys[i];
+            }
+          }
+        }
+        if (showObs) scanRange(p.wavenumbers, p.observed);
+        if (showRec) scanRange(p.fp_wavenumbers, p.reconstruction);
+        if (showRes) scanRange(p.fp_wavenumbers, p.residual);
+        const span = Math.max(0.05, yMax - yMin);
+        yMin -= span * 0.08;
+        yMax += span * 0.1;
+
+        // Standard FTIR convention: high wavenumber on left -> low on right
+        function xToPx(wn) {
+          return padL + ((xMaxWn - wn) / (xMaxWn - xMinWn)) * plotW;
+        }
+        function yToPx(val) {
+          return padT + ((yMax - val) / (yMax - yMin)) * plotH;
+        }
+
+        // Diamond ATR / CO2 masked region shading (1900-2400 cm^-1)
+        const maskLo = Math.max(xMinWn, p.mask_range_cm1[0]);
+        const maskHi = Math.min(xMaxWn, p.mask_range_cm1[1]);
+        if (maskHi > maskLo) {
+          const x1 = xToPx(maskHi);
+          const x2 = xToPx(maskLo);
+          ctx.fillStyle = "rgba(148, 163, 184, 0.11)";
+          ctx.fillRect(x1, padT, x2 - x1, plotH);
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "11px sans-serif";
+          ctx.fillText("ATR Diamond / CO₂ Mask", x1 + 6, padT + 14);
+        }
+
+        // Gridlines & axes
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1;
+        const stepWn = fpZoomOnly ? 200 : 500;
+        const firstTick = Math.ceil(xMinWn / stepWn) * stepWn;
+        ctx.fillStyle = "#93a4be";
+        ctx.font = "11px monospace";
+        for (let wn = firstTick; wn <= xMaxWn; wn += stepWn) {
+          const px = xToPx(wn);
+          ctx.beginPath();
+          ctx.moveTo(px, padT);
+          ctx.lineTo(px, padT + plotH);
+          ctx.stroke();
+          ctx.fillText(String(wn), px - 14, h - 12);
+        }
+
+        const yZero = yToPx(0);
+        if (yZero >= padT && yZero <= padT + plotH) {
+          ctx.strokeStyle = "#334155";
+          ctx.beginPath();
+          ctx.moveTo(padL, yZero);
+          ctx.lineTo(padL + plotW, yZero);
+          ctx.stroke();
+        }
+
+        for (let k = 0; k <= 4; k++) {
+          const val = yMin + (k / 4) * (yMax - yMin);
+          const py = yToPx(val);
+          ctx.strokeStyle = "#1e293b";
+          ctx.beginPath();
+          ctx.moveTo(padL, py);
+          ctx.lineTo(padL + plotW, py);
+          ctx.stroke();
+          ctx.fillStyle = "#93a4be";
+          ctx.fillText(val.toFixed(2), 6, py + 4);
+        }
+
+        function plotLine(xs, ys, color, width) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < xs.length; i++) {
+            if (xs[i] < xMinWn || xs[i] > xMaxWn) continue;
+            const px = xToPx(xs[i]);
+            const py = yToPx(ys[i]);
+            if (!started) {
+              ctx.moveTo(px, py);
+              started = true;
+            } else {
+              ctx.lineTo(px, py);
+            }
+          }
+          ctx.stroke();
+        }
+
+        if (showObs) plotLine(p.wavenumbers, p.observed, "#38bdf8", 1.8);
+        if (showRec) plotLine(p.fp_wavenumbers, p.reconstruction, "#f59e0b", 1.5);
+        if (showRes) plotLine(p.fp_wavenumbers, p.residual, "#ef4444", 1.3);
+
+        // Unexplained residual peak markers
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "#fca5a5";
+        ctx.fillStyle = "#fca5a5";
+        ctx.font = "11px monospace";
+        for (const pk of p.unexplained_peaks_cm1 || []) {
+          if (pk < xMinWn || pk > xMaxWn) continue;
+          const px = xToPx(pk);
+          ctx.beginPath();
+          ctx.moveTo(px, padT);
+          ctx.lineTo(px, padT + plotH);
+          ctx.stroke();
+          ctx.fillText(pk.toFixed(0), px + 3, padT + 26);
+        }
+        ctx.restore();
+
+        // Axis labels
+        ctx.fillStyle = "#93a4be";
+        ctx.font = "11px sans-serif";
+        ctx.fillText("Wavenumber (cm⁻¹)", padL + plotW / 2 - 48, h - 2);
+
+        if (hoverWn !== null && hoverWn >= xMinWn && hoverWn <= xMaxWn) {
+          const hx = xToPx(hoverWn);
+          ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, padT);
+          ctx.lineTo(hx, padT + plotH);
+          ctx.stroke();
+        }
+      }
+
+      canvas.addEventListener("mousemove", (e) => {
+        if (!currentReport || !currentReport.plot) return;
+        const rect = canvas.getBoundingClientRect();
+        const padL = 52, padR = 18;
+        const plotW = rect.width - padL - padR;
+        const xMaxWn = fpZoomOnly ? 1850 : 4000;
+        const xMinWn = fpZoomOnly ? 550 : 450;
+        const rel = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / plotW));
+        hoverWn = xMaxWn - rel * (xMaxWn - xMinWn);
+
+        const p = currentReport.plot;
+        const vObs = interpNearest(p.wavenumbers, p.observed, hoverWn);
+        const vRec = interpNearest(p.fp_wavenumbers, p.reconstruction, hoverWn);
+        const vRes = interpNearest(p.fp_wavenumbers, p.residual, hoverWn);
+
+        readout.textContent =
+          "ν = " + hoverWn.toFixed(1) + " cm⁻¹" +
+          " | Observed: " + (vObs !== null ? vObs.toFixed(4) : "--") +
+          " | NNLS Fit: " + (vRec !== null ? vRec.toFixed(4) : "--") +
+          " | Residual: " + (vRes !== null ? vRes.toFixed(4) : "--");
+        drawSpectrum();
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        hoverWn = null;
+        drawSpectrum();
+      });
+
+      zoomBtn.addEventListener("click", () => {
+        fpZoomOnly = !fpZoomOnly;
+        zoomBtn.textContent = fpZoomOnly ? "Zoom: Full (4000–450)" : "Zoom: Fingerprint (1800–600)";
+        drawSpectrum();
+      });
+
+      for (const id of ["chkObs", "chkRec", "chkRes"]) {
+        document.getElementById(id).addEventListener("change", drawSpectrum);
+      }
+
+      window.addEventListener("dragover", (e) => e.preventDefault());
+      window.addEventListener("drop", (e) => e.preventDefault());
+
+      dropzone.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files[0]) {
+          uploadFile(fileInput.files[0]);
+          fileInput.value = "";
+        }
+      });
+
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          uploadFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      async function setWatchDir(dirVal) {
+        showError("");
+        try {
+          const res = await fetch("/api/watch/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ watch_dir: dirVal }),
+          });
+          const body = await res.json();
+          if (!res.ok) {
+            showError(body.detail || "Could not attach watch folder.");
+            return;
+          }
+          updateWatchBadge(body);
+          lastWatchEventId = body.event_id || 0;
+        } catch (err) {
+          showError("Watch folder config failed: " + err.message);
+        }
+      }
+
+      document.getElementById("watchAttachBtn").addEventListener("click", () => {
+        const val = watchDirInput.value.trim();
+        setWatchDir(val || null);
+      });
+      document.getElementById("watchClearBtn").addEventListener("click", () => {
+        watchDirInput.value = "";
+        setWatchDir(null);
+      });
+
+      document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+        if (!currentReport) return;
+        const txt = JSON.stringify(currentReport.anonymized_summary, null, 2);
+        const statusEl = document.getElementById("copyStatus");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = txt;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          statusEl.textContent = "Copied anonymized JSON!";
+        } catch (err) {
+          statusEl.textContent = "Copy blocked by browser; select text below.";
+        }
+      });
+
+      setInterval(async () => {
+        try {
+          const res = await fetch("/api/watch/status?since_event_id=" + lastWatchEventId);
+          if (!res.ok) return;
+          const data = await res.json();
+          updateWatchBadge(data);
+          if (data.latest_report && data.event_id > lastWatchEventId) {
+            lastWatchEventId = data.event_id;
+            renderReport(data.latest_report);
+          }
+        } catch (err) {
+          // Ignore transient poll errors
+        }
+      }, 1500);
+
+      window.addEventListener("resize", drawSpectrum);
+      loadHealthAndDemos();
+    })();
+  </script>
+</body>
+</html>

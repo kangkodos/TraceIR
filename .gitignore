@@ -1,0 +1,40 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Large raw datasets & preprocessed caches
+data/bc_dataset/
+data/cache/
+*.npz
+*.parquet
+
+# Local watch-folder drops & scratch/backup folders
+watch_folder/*
+!watch_folder/.gitkeep
+tmp/
+*.log
+backup/
+*_backup/
+data/*_backup/
+data/removed_*/
+
+# Secrets & local configuration
+.env
+.env.*
+*.pem
+*.key
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Internal planning notes
+PROJECT_PLAN.md
+PROJECT_PLAN.md.txt

@@ -1,0 +1,4 @@
+-r requirements.txt
+scikit-learn>=1.5
+onnx>=1.17
+onnxscript>=0.5
