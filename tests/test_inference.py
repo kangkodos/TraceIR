@@ -69,7 +69,7 @@ def test_onnx_artifact_valid_and_parity() -> None:
     onnx_path = cfg_path.parent / cfg["artifacts"]["onnx_path"]
 
     assert onnx_path.exists()
-    assert onnx_path.stat().st_size < 5 * 1024 * 1024
+    assert onnx_path.stat().st_size < 15 * 1024 * 1024
     proto = onnx.load(str(onnx_path))
     onnx.checker.check_model(proto)
     assert len(proto.graph.input) == 1

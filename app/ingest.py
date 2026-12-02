@@ -5,6 +5,7 @@ import io
 import re
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Callable
 
@@ -215,6 +216,7 @@ class WatchFolderPoller:
         analyzer_fn: Callable[[ProcessedSpectrum, str], dict],
         watch_dir: str | Path | None = None,
         poll_interval: float = 1.0,
+        max_history: int = 8,
     ) -> None:
         self._analyzer_fn = analyzer_fn
         self._poll_interval = float(poll_interval)
@@ -227,6 +229,7 @@ class WatchFolderPoller:
         self._seen: dict[str, tuple[int, int]] = {}
         self._event_id: int = 0
         self._latest_report: dict | None = None
+        self._history: deque[dict] = deque(maxlen=max_history)
         self._last_error: str | None = None
 
         if self._watch_dir is not None and self._watch_dir.is_dir():
@@ -317,10 +320,18 @@ class WatchFolderPoller:
             report = self._analyzer_fn(spec, f"watch:{target_path.name}")
 
             with self._lock:
-                for p, s in candidates:
-                    self._seen[str(p)] = s
+                self._seen[str(target_path)] = sig
                 self._event_id += 1
                 self._latest_report = report
+                self._history.appendleft(
+                    {
+                        "event_id": self._event_id,
+                        "filename": target_path.name,
+                        "status": report.get("status", "UNKNOWN"),
+                        "received_at": time.strftime("%H:%M:%S"),
+                        "report": report,
+                    }
+                )
                 self._last_error = None
             return True
         except Exception as exc:
@@ -341,9 +352,34 @@ class WatchFolderPoller:
                 "watch_dir": str(self._watch_dir) if self._watch_dir is not None else None,
                 "poll_interval_s": self._poll_interval,
                 "event_id": self._event_id,
+                "history_count": len(self._history),
                 "last_error": self._last_error,
             }
 
     def latest(self) -> tuple[int, dict | None]:
         with self._lock:
             return self._event_id, self._latest_report
+
+    def recent_summaries(self) -> list[dict]:
+        with self._lock:
+            return [
+                {
+                    "event_id": item["event_id"],
+                    "filename": item["filename"],
+                    "status": item["status"],
+                    "received_at": item["received_at"],
+                }
+                for item in self._history
+            ]
+
+    def get_event(self, event_id: int) -> dict | None:
+        with self._lock:
+            for item in self._history:
+                if item["event_id"] == event_id:
+                    return item["report"]
+            return None
+
+    def clear_history(self) -> None:
+        with self._lock:
+            self._history.clear()
+            self._latest_report = None

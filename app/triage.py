@@ -15,6 +15,7 @@ from unmix import FP_MAX, FP_MIN, unmix_spectrum
 
 TriageStatus = Literal[
     "TRACE_ACTIVE_FLAGGED",
+    "CONFORMAL_UNCERTAIN",
     "UNIDENTIFIED_COMPONENT",
     "BULK_MATCHED_VERIFY",
 ]
@@ -41,6 +42,25 @@ def compute_normalized_risk_gauge(probability: float, threshold: float) -> float
         gauge = 50.0 * (p / t)
     else:
         gauge = 50.0 + 50.0 * ((p - t) / (1.0 - t))
+    return round(gauge, 1)
+
+
+def compute_conformal_risk_gauge(probability: float, tau_pos: float, tau_neg: float) -> float:
+    """
+    Piecewise-map raw probability onto a 3-zone 0-100 conformal gauge:
+      [0, tau_pos]      -> [0, 35]    (Below Floor {0})
+      (tau_pos, tau_neg]-> (35, 65]   (Uncertain Band {0, 1})
+      (tau_neg, 1]      -> (65, 100]  (Flagged {1})
+    """
+    p = min(1.0, max(0.0, float(probability)))
+    lo = min(0.9998, max(1e-6, float(tau_pos)))
+    hi = min(0.9999, max(lo + 1e-6, float(tau_neg)))
+    if p <= lo:
+        gauge = 35.0 * (p / lo)
+    elif p <= hi:
+        gauge = 35.0 + 30.0 * ((p - lo) / (hi - lo))
+    else:
+        gauge = 65.0 + 35.0 * ((p - hi) / (1.0 - hi))
     return round(gauge, 1)
 
 
@@ -73,8 +93,22 @@ class TriageReport:
     ml_above_threshold: bool
     ml_backend: str
     ml_inference_ms: float
+    conformal_set: list[int]
+    conformal_label: str
+    conformal_p0: float
+    conformal_p1: float
+    conformal_p1_trace: float
+    conformal_tau_pos: float
+    conformal_tau_neg: float
+    conformal_guarantee: str
     plot: SpectrumPlotData
     anonymized_summary: dict
+    ood_flagged: bool = False
+    ood_reasons: list[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.ood_reasons is None:
+            self.ood_reasons = []
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -129,19 +163,32 @@ def analyze_spectrum(
     )
     peaks_str = ", ".join(f"{p:.0f}" for p in unmix_res.unexplained_peaks_cm1)
 
-    ml_signal_tier = (
-        "Trace Fentanyl Signal Flagged"
-        if ml_res.above_threshold
-        else "Not Detected Above FTIR Threshold"
+    has_conformal_band = (
+        ml_res.conformal_tau_pos > 0.0
+        and ml_res.conformal_tau_neg < 1.0
+        and ml_res.conformal_tau_pos < ml_res.conformal_tau_neg
     )
-    ml_risk_gauge_pct = compute_normalized_risk_gauge(ml_res.probability, ml_res.threshold)
+    if has_conformal_band:
+        ml_risk_gauge_pct = compute_conformal_risk_gauge(
+            ml_res.probability, ml_res.conformal_tau_pos, ml_res.conformal_tau_neg
+        )
+    else:
+        ml_risk_gauge_pct = compute_normalized_risk_gauge(ml_res.probability, ml_res.threshold)
 
-    if ml_res.above_threshold:
+    is_flagged = (
+        ml_res.conformal_label == "FLAGGED"
+        if ml_res.conformal_set
+        else (ml_res.above_threshold and ml_res.conformal_label != "UNCERTAIN")
+    )
+    is_uncertain = ml_res.conformal_label == "UNCERTAIN"
+
+    if is_flagged:
+        ml_signal_tier = "Trace Fentanyl Signal Flagged"
         status: TriageStatus = "TRACE_ACTIVE_FLAGGED"
         headline = "TRACE FENTANYL SIGNAL FLAGGED — TEST STRIP CONFIRMATION REQUIRED"
         summary = (
-            f"1D-CNN detected a trace fentanyl spectral signature above the calibrated high-sensitivity "
-            f"alert boundary even though bulk library matching shows {top_cuts_str} "
+            f"1D-CNN and Mondrian conformal prediction (Set {{1}}) flagged a trace fentanyl spectral signature "
+            f"even though bulk library matching shows {top_cuts_str} "
             f"(R² = {unmix_res.r2_fingerprint:.3f}). "
             f"Trace opioid levels below ~3–5% w/w are routinely hidden beneath bulk cuts on visual inspection."
         )
@@ -160,7 +207,61 @@ def analyze_spectrum(
             recommended_actions.append(
                 f"Note unexplained residual bands at {peaks_str} cm⁻¹ for secondary reference check."
             )
+    elif is_uncertain:
+        status = "CONFORMAL_UNCERTAIN"
+        if ml_res.ood_flagged:
+            reasons_str = "; ".join(ml_res.ood_reasons) or "Spectral quality / out-of-distribution anomaly"
+            ml_signal_tier = "Scan Quality / OOD — Verify with Test Strip"
+            headline = "SCAN QUALITY / OUT-OF-DISTRIBUTION — RESCAN OR VERIFY WITH TEST STRIP"
+            summary = (
+                f"The unsupervised Spectral OOD / Quality Gate flagged this scan ({reasons_str}), "
+                f"forcing abstention rather than relying on an out-of-distribution classifier score "
+                f"(bulk library shows {top_cuts_str}, R² = {unmix_res.r2_fingerprint:.3f})."
+            )
+            recommended_actions = [
+                "Wipe the ATR crystal thoroughly with fresh isopropanol, verify zero-background stability, and re-scan the homogenized sample.",
+                "Verify directly with a fentanyl immunoassay test strip (plus xylazine/benzodiazepine strips if available).",
+            ]
+            if unmix_res.unexplained_peaks_cm1:
+                recommended_actions.append(
+                    f"Note unexplained residual peaks at {peaks_str} cm⁻¹; save a swab for confirmatory GC-MS / LC-QToF testing."
+                )
+            client_talking_points = [
+                "This infrared scan showed a crystal contact, noise, saturation, or unfamiliar spectral pattern that sits outside our trained distribution.",
+                "Instead of guessing from an unreliable scan, the system is holding it back for a crystal wipe/re-scan and a direct test-strip check.",
+                "Let's dissolve and mix the sample well to check directly with a fentanyl test strip—and xylazine or benzo strips if available.",
+                "Treat the supply cautiously until strip results are ready: start with a tiny test amount and keep naloxone nearby.",
+            ]
+        else:
+            ml_signal_tier = "Uncertain — Verify with Test Strip"
+            headline = "CONFORMAL UNCERTAIN SIGNAL — VERIFY WITH TEST STRIP"
+            is_ood = len(ml_res.conformal_set) == 0
+            band_desc = (
+                "falls outside the calibration distribution (empty conformal set)"
+                if is_ood
+                else "falls inside the Mondrian conformal uncertainty band (Set {0, 1})"
+            )
+            summary = (
+                f"This spectrum {band_desc}, so the classifier abstains rather than guessing "
+                f"(bulk library shows {top_cuts_str}, R² = {unmix_res.r2_fingerprint:.3f}). "
+                f"Verifying with an immunoassay strip preserves the calibrated trace-fentanyl coverage guarantee."
+            )
+            recommended_actions = [
+                "Verify directly with a fentanyl immunoassay test strip (and xylazine/benzodiazepine strips if available).",
+                "If possible, homogenize and re-scan 2–3 spots on the ATR crystal to rule out contact or mixture hotspots.",
+            ]
+            if unmix_res.unexplained_peaks_cm1:
+                recommended_actions.append(
+                    f"Note unexplained residual peaks at {peaks_str} cm⁻¹; save a swab for confirmatory GC-MS / LC-QToF testing."
+                )
+            client_talking_points = [
+                f"The bulk scan looks mainly like {top_cuts_str}, and the trace signal sits right in our uncertain zone.",
+                "Rather than guessing on a borderline scan, the system is telling us to check directly with a test strip.",
+                "Let's dissolve and mix the sample well to run a fentanyl test strip—and a xylazine or benzo strip if available.",
+                "Until strip results are ready, treat the supply cautiously: start with a small test amount and keep naloxone close.",
+            ]
     elif unmix_res.anomaly_flag:
+        ml_signal_tier = "Not Detected Above FTIR Threshold"
         status = "UNIDENTIFIED_COMPONENT"
         headline = "UNIDENTIFIED SPECTRAL COMPONENT — STRIP & LAB CONFIRMATION ADVISED"
         peak_detail = (
@@ -189,11 +290,12 @@ def analyze_spectrum(
             "Because there is an unknown component, go slow with a small test amount and keep naloxone nearby.",
         ]
     else:
+        ml_signal_tier = "Not Detected Above FTIR Threshold"
         status = "BULK_MATCHED_VERIFY"
         headline = "BULK CUTS MATCHED — STRIP VERIFICATION ADVISED"
         summary = (
             f"Bulk fingerprint matches {top_cuts_str} (R² = {unmix_res.r2_fingerprint:.3f}), "
-            f"and the 1D-CNN trace screening is below the calibrated alert boundary. "
+            f"and the 1D-CNN conformal screening sits below the trace-alert boundary. "
             f"Not detected above FTIR threshold (~1–3% w/w) — confirm with immunoassay test strip."
         )
         recommended_actions = [
@@ -221,6 +323,10 @@ def analyze_spectrum(
         "date": dt.date.today().isoformat(),
         "status": status,
         "ml_signal_tier": ml_signal_tier,
+        "conformal_set": list(ml_res.conformal_set),
+        "conformal_label": ml_res.conformal_label,
+        "ood_flagged": bool(ml_res.ood_flagged),
+        "ood_reasons": list(ml_res.ood_reasons),
         "r2_fingerprint": round(float(unmix_res.r2_fingerprint), 4),
         "components": [
             {"name": c["name"], "weight": c["weight"]} for c in components
@@ -248,6 +354,16 @@ def analyze_spectrum(
         ml_above_threshold=bool(ml_res.above_threshold),
         ml_backend=ml_res.backend,
         ml_inference_ms=round(float(ml_res.inference_ms), 2),
+        conformal_set=list(ml_res.conformal_set),
+        conformal_label=ml_res.conformal_label,
+        conformal_p0=round(float(ml_res.conformal_p0), 4),
+        conformal_p1=round(float(ml_res.conformal_p1), 4),
+        conformal_p1_trace=round(float(ml_res.conformal_p1_trace), 4),
+        conformal_tau_pos=round(float(ml_res.conformal_tau_pos), 4),
+        conformal_tau_neg=round(float(ml_res.conformal_tau_neg), 4),
+        conformal_guarantee=ml_res.conformal_guarantee,
         plot=plot,
         anonymized_summary=anonymized_summary,
+        ood_flagged=bool(ml_res.ood_flagged),
+        ood_reasons=list(ml_res.ood_reasons),
     )

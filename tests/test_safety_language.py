@@ -18,9 +18,15 @@ class _StubClassifier:
     probability: float
     threshold: float = 0.0585
     logit: float = 0.0
+    conformal_set: list[int] | None = None
+    conformal_label: str = "BELOW_THRESHOLD"
 
     def predict_spectrum(self, _spec: ProcessedSpectrum) -> TraceFentanylPrediction:
-        above = self.probability >= self.threshold
+        above = self.probability >= self.threshold or self.conformal_label == "UNCERTAIN"
+        c_set = list(self.conformal_set) if self.conformal_set is not None else ([1] if above else [0])
+        c_label = self.conformal_label
+        if self.conformal_set is None and self.probability >= self.threshold:
+            c_label = "FLAGGED"
         return TraceFentanylPrediction(
             probability=self.probability,
             logit=self.logit,
@@ -29,6 +35,14 @@ class _StubClassifier:
             backend="torch",
             inference_ms=1.0,
             guidance="Confirm with immunoassay test strip.",
+            conformal_set=c_set,
+            conformal_label=c_label,
+            conformal_p0=0.2,
+            conformal_p1=0.2,
+            conformal_p1_trace=0.2,
+            conformal_tau_pos=0.0323,
+            conformal_tau_neg=0.3373,
+            conformal_guarantee="Mondrian Split Conformal (>= 95% trace-fentanyl coverage)",
         )
 
 
@@ -81,6 +95,18 @@ def test_all_triage_branches_enforce_harm_reduction_language() -> None:
         (spec_sharp, _StubClassifier(probability=0.005, logit=-5.3), "UNIDENTIFIED_COMPONENT"),
         # 5. Low ML probability + good library fit -> BULK_MATCHED_VERIFY
         (spec_matched, _StubClassifier(probability=0.002, logit=-6.2), "BULK_MATCHED_VERIFY"),
+        # 6. Conformal uncertain {0, 1} -> CONFORMAL_UNCERTAIN
+        (
+            spec_matched,
+            _StubClassifier(probability=0.14, logit=-1.8, conformal_set=[0, 1], conformal_label="UNCERTAIN"),
+            "CONFORMAL_UNCERTAIN",
+        ),
+        # 7. Conformal empty OOD set {} -> CONFORMAL_UNCERTAIN
+        (
+            spec_sharp,
+            _StubClassifier(probability=0.14, logit=-1.8, conformal_set=[], conformal_label="UNCERTAIN"),
+            "CONFORMAL_UNCERTAIN",
+        ),
     ]
 
     for spec, clf, expected_status in scenarios:

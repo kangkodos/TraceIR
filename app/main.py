@@ -217,6 +217,27 @@ async def watch_status(since_event_id: int | None = Query(default=None)) -> dict
     return {
         **status,
         "latest_report": latest_report if include_report else None,
+        "recent": st.poller.recent_summaries(),
+    }
+
+
+@app.get("/api/watch/event/{event_id}")
+async def watch_event(event_id: int) -> dict:
+    st = _require_state()
+    report = st.poller.get_event(event_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail=f"Watch event {event_id} not in RAM")
+    return report
+
+
+@app.post("/api/watch/clear")
+async def watch_clear() -> dict:
+    st = _require_state()
+    st.poller.clear_history()
+    return {
+        "cleared": True,
+        **st.poller.status(),
+        "recent": [],
     }
 
 

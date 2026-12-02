@@ -86,8 +86,18 @@ def test_fastapi_e2e_zero_network_calls(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
     assert res.status_code == 200
     body = res.json()
-    assert body["status"] in ("TRACE_ACTIVE_FLAGGED", "UNIDENTIFIED_COMPONENT", "BULK_MATCHED_VERIFY")
-    assert body["ml_signal_tier"] in ("Trace Fentanyl Signal Flagged", "Not Detected Above FTIR Threshold")
+    assert body["status"] in (
+        "TRACE_ACTIVE_FLAGGED",
+        "CONFORMAL_UNCERTAIN",
+        "UNIDENTIFIED_COMPONENT",
+        "BULK_MATCHED_VERIFY",
+    )
+    assert body["ml_signal_tier"] in (
+        "Trace Fentanyl Signal Flagged",
+        "Uncertain — Verify with Test Strip",
+        "Scan Quality / OOD — Verify with Test Strip",
+        "Not Detected Above FTIR Threshold",
+    )
     assert len(body["plot"]["wavenumbers"]) == len(COMMON_GRID)
     assert len(body["client_talking_points"]) >= 3
 

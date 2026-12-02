@@ -59,3 +59,29 @@ def build_cnn_features(
     ch1 = _rms_normalize(ch1, valid_mask)
 
     return np.stack([ch0, ch1], axis=-2).astype(np.float32)
+
+
+def build_posaware_features(
+    absorbance: np.ndarray,
+    savgol_window: int = 11,
+    savgol_polyorder: int = 2,
+) -> np.ndarray:
+    """
+    Build 3-channel Position-Aware 1D-CNN features from baseline-corrected absorbance:
+      - Channel 0: RMS-normalized baseline-corrected absorbance
+      - Channel 1: RMS-normalized Savitzky-Golay 1st derivative (segment-wise)
+      - Channel 2: Normalized wavenumber position coordinate in [-1, 1] (CoordConv)
+    Accepts shape (1776,) or (N, 1776); returns float32 shape (3, 1776) or (N, 3, 1776).
+    """
+    feats_2ch = build_cnn_features(
+        absorbance,
+        savgol_window=savgol_window,
+        savgol_polyorder=savgol_polyorder,
+    )
+    coord = np.linspace(-1.0, 1.0, feats_2ch.shape[-1], dtype=np.float32)
+    if feats_2ch.ndim == 2:
+        return np.concatenate([feats_2ch, coord[None, :]], axis=0).astype(np.float32)
+    coord_bc = np.broadcast_to(
+        coord[None, None, :], (feats_2ch.shape[0], 1, feats_2ch.shape[2])
+    ).copy()
+    return np.concatenate([feats_2ch, coord_bc], axis=1).astype(np.float32)

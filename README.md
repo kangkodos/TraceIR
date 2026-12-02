@@ -1,4 +1,4 @@
-# Open Offline ATR-FTIR Drug-Checking Triage Sidecar
+# TraceIR — Open Offline ATR-FTIR Drug-Checking Triage Sidecar
 
 An **offline, ephemeral, zero-cloud drug-checking triage sidecar** for frontline harm-reduction clinics operating compact ATR-FTIR spectrometers (such as Bruker ALPHA II).
 
@@ -12,21 +12,29 @@ Frontline community drug-checking programs already rely on portable ATR-FTIR spe
 2. **Proprietary Software & Library Paywalls:** Commercial spectrometer suites (Bruker OPUS) and proprietary spectral libraries (TICTAC, Wiley) are expensive, closed, and slow to adapt to emerging street-supply adulterants.
 3. **Clinic Privacy & Subpoena Exposure:** Harm-reduction teams cannot upload client sample spectra or encounter metadata to cloud APIs or external telemetry servers.
 
-This project pairs **open Beer-Lambert preprocessing**, **non-negative least squares (NNLS) bulk unmixing** against open ENFSI/SWGDRUG reference spectra, and a **compact 1.73 MB 1D-CNN trace-fentanyl classifier** calibrated for high recall—running entirely on `127.0.0.1` in RAM with zero outbound network calls and zero disk logging.
+TraceIR pairs **open Beer-Lambert preprocessing**, **non-negative least squares (NNLS) bulk unmixing** against open ENFSI/SWGDRUG reference spectra, an **unsupervised Split-PCA spectral OOD / quality gate**, and a **unified 5-fold shift-augmented Position-Aware 1D-CNN ensemble** wrapped in **Mondrian Split Conformal Prediction**—running entirely on `127.0.0.1` in RAM with zero outbound network calls and zero disk logging.
 
 ---
 
 ## Held-Out Test Benchmarks (`DrugCheckingBC`, `n = 1,902`)
 
-Trained and evaluated on `12,680` matched ATR-FTIR street-mixture spectra from `DrugCheckingBC/nn-fentanyl-prediction` using a composite stratified 70% / 15% / 15% split (`train = 8,876`, `val = 1,902`, `test = 1,902`, `seed = 42`). The 1D-CNN uses 2 channels (RMS-normalized baseline-corrected absorbance + Savitzky-Golay 1st derivative, with the `1900–2400 cm^-1` diamond ATR / CO₂ region masked to zero) and is calibrated on the validation split for `>= 97%` sensitivity (`threshold = 0.0585`).
+Trained and evaluated on `12,680` deduplicated real-world ATR-FTIR street-mixture spectra from `DrugCheckingBC/nn-fentanyl-prediction` using a composite stratified 70% / 15% / 15% split (`train = 8,876`, `val = 1,902`, `test = 1,902`, `seed = 42`). All 5 folds are trained strictly inside `idx_train` with on-the-fly ATR-FTIR field augmentation (`±4 / ±2 / 0 cm^-1` wavenumber shift, channel amplitude jitter, and mild Gaussian noise) over 3 channels (RMS-normalized absorbance, Savitzky-Golay 1st derivative, and normalized wavenumber position CoordConv, with the `1900–2400 cm^-1` diamond ATR / CO₂ region masked to zero). Both the binary cutoff (`0.1118` for `>= 97%` val recall) and Mondrian Split Conformal boundaries are calibrated strictly on untouched `idx_val`.
+
+### Binary & Human FTIR Comparison (`n = 1,902`)
 
 | Evaluator | AUROC | Sensitivity | Specificity | Precision | F1 | Trace Fentanyl Recovery (`strip+ & human FTIR-`) |
 |---|---:|---:|---:|---:|---:|---:|
 | Human FTIR Technician | — | 0.627 | 0.997 | 0.995 | 0.769 | 0 / 341 (0.0%) |
-| **1D-CNN (calibrated `0.0585`)** | **0.9871** | **0.981** | **0.880** | **0.884** | **0.930** | **328 / 341 (96.2%)** |
+| **Shift-Aug 5-Fold PosAware 1D-CNN (`0.1118`)** | **0.9882** | **0.980** | **0.918** | **0.917** | **0.948** | **326 / 341 (95.6%)** |
 
-- **Model footprint:** `453,889` parameters — `1.732 MB` ONNX (opset 18, [models/trace_fentanyl.onnx](models/trace_fentanyl.onnx)) / `1.767 MB` PyTorch ([models/trace_fentanyl.pt](models/trace_fentanyl.pt)), metrics & config in [models/model_config.json](models/model_config.json).
-- **Single-spectrum CPU latency:** `2.55 ms` median (`4.93 ms` max) on CPU (`eval()` / `torch.no_grad()` fallback; automatic `onnxruntime` CPU primary backend where wheels are available).
+### Mondrian Split Conformal Prediction & Field Robustness (`α_trace = α_non-pos = 0.05`)
+
+Calibrated on untouched `idx_val` (`n_cal = 1,902` → `tau_pos = 0.0414`, `tau_neg = 0.4542`) to output three finite-sample calibrated prediction regions (`{1}` Flagged, `{0, 1}` Uncertain — Verify with Test Strip, and `{0}` Below FTIR Threshold):
+
+- **Clean held-out test (`n = 1,902`):** `331 / 341 (97.1%)` trace-fentanyl coverage, `98.6%` overall positive coverage, `95.5%` non-positive coverage, **`95.3%` precision** on `{1}` Flagged (`929` scans), **`6.9%`** `{0, 1}` Uncertain abstention (`132` scans), and **`98.5%` NPV** on `{0}` Below Floor (`841` scans).
+- **Combined ATR-FTIR field drift (`±3 cm^-1` shift + baseline tilt + SNR ~20):** Retains `AUROC 0.9863`, `330 / 341 (96.8%)` trace coverage, `95.6%` non-positive coverage, `95.4%` `{1}` precision, and `8.2%` uncertain abstention.
+- **Unsupervised Split-PCA Spectral OOD / Quality Gate ([models/ood_gate.npz](models/ood_gate.npz), `0.13 ms`):** Catches `136 / 150 (90.7%)` out-of-distribution / bad scans (`100%` of empty crystal, water/moisture, isopropanol wipe, saturated/clipped, and alien narrow-peak scans; `44%` of polyethylene bags) at **`1.16%`** held-out clean false rejection and **`0.29%`** trace-fentanyl false rejection.
+- **Model footprint & CPU latency:** `2,519,045` parameters in one unified ONNX graph — `9.622 MB` ONNX (opset 18, [models/trace_fentanyl.onnx](models/trace_fentanyl.onnx)) / `9.795 MB` PyTorch ([models/trace_fentanyl.pt](models/trace_fentanyl.pt)), metrics & calibration in [models/model_config.json](models/model_config.json). End-to-end CPU inference median latency: **`6.38 ms`** (`torch.no_grad()` fallback; automatic `onnxruntime` CPU primary backend where wheels are available).
 
 ---
 
@@ -80,11 +88,11 @@ pytest -v
 
 ATR-FTIR physics imposes a hard detection limit (~1–3% w/w depending on matrix and contact pressure). **No infrared instrument or ML classifier can rule out sub-1% ultra-potent compounds** (such as carfentanil, nitazenes, or trace fentanyl hotspots in unmixed powder).
 
-Accordingly, safety guardrails are enforced at both the UX layer and in automated CI tests ([tests/test_safety_language.py](tests/test_safety_language.py)):
+Accordingly, safety guardrails are enforced at both the UX layer and in `25` automated CI tests ([tests/test_safety_language.py](tests/test_safety_language.py), [tests/test_conformal.py](tests/test_conformal.py)):
 
 - **Zero False-Reassurance Copy:** The words *"safe"*, *"negative"*, *"clean"*, *"no fentanyl"*, and *"drug-free"* are strictly prohibited across all triage outputs, API payloads, model configs, and UI assets.
-- **High-Recall Calibration & Frontline Gauge:** The 1D-CNN threshold (`0.0585`) is calibrated for `>= 97%` validation sensitivity (`98.1%` test sensitivity). To prevent staff confusion over raw uncalibrated percentages, the UI displays a qualitative signal tier (**"Trace Fentanyl Signal Flagged"** vs. **"Not Detected Above FTIR Threshold"**) and a piecewise-normalized risk gauge centered on the **50% Alert Boundary**, while keeping raw probability, logit, and cutoff inside a collapsible **Model Diagnostics** drawer.
-- **Mandatory Strip & Lab Pairing:** Every triage tier (`TRACE_ACTIVE_FLAGGED`, `UNIDENTIFIED_COMPONENT`, and `BULK_MATCHED_VERIFY`) pairs infrared results with explicit instructions for **fentanyl and xylazine/benzodiazepine immunoassay test strips** and confirmatory **GC-MS / LC-QToF** swab submission when unexplained residual peaks appear.
+- **3-Zone Mondrian Conformal + OOD Triage Gauge:** To prevent overconfident binary guesses near the ~1–3% w/w FTIR floor, the **TraceIR** oscilloscope UI pairs NNLS spectral residual visualization with a 3-zone calibrated conformal gauge (**Set `{0}` Below Threshold**, **Set `{0, 1}` / `∅` Uncertain — Verify with Test Strip**, and **Set `{1}` Trace Fentanyl Flagged**) backed by non-interrupting Watch Folder arrival alerts and a RAM-only Recent Watch Scans tray (`Clear RAM`). Raw probability, conformal p-values, OOD gate diagnostics, and logits live inside a collapsible **Model Diagnostics** drawer.
+- **Mandatory Strip & Lab Pairing:** Every triage tier (`TRACE_ACTIVE_FLAGGED`, `CONFORMAL_UNCERTAIN`, `UNIDENTIFIED_COMPONENT`, and `BULK_MATCHED_VERIFY`) pairs infrared results with explicit instructions for **fentanyl and xylazine/benzodiazepine immunoassay test strips** and confirmatory **GC-MS / LC-QToF** swab submission when unexplained residual peaks or OOD scan-quality anomalies appear.
 - **Zero-Network & Ephemeral RAM Guarantees:** Verified automatically by [tests/test_zero_network.py](tests/test_zero_network.py) (blocks `socket.socket` during full FastAPI `TestClient` analysis and scans static HTML/JS/CSS for external URLs) and [tests/test_ephemeral.py](tests/test_ephemeral.py) (asserts zero repo or temp files are created or modified during `/api/analyze`).
 
 ---

@@ -12,6 +12,7 @@ __pycache__/
 data/bc_dataset/
 data/cache/
 *.npz
+!models/ood_gate.npz
 *.parquet
 
 # Local watch-folder drops & scratch/backup folders
@@ -35,6 +36,8 @@ data/removed_*/
 Thumbs.db
 .vscode/
 
-# Internal planning notes
+# Internal planning notes & local manuscripts
 PROJECT_PLAN.md
 PROJECT_PLAN.md.txt
+docs/
+*.docx

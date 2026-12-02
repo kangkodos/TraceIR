@@ -180,3 +180,70 @@ def test_watch_folder_poller_detects_new_file_in_ram(tmp_path: Path) -> None:
         assert sorted(p.name for p in tmp_path.iterdir()) == ["new_scan.dx"]
     finally:
         poller.stop()
+
+
+def test_watch_folder_ram_history_and_clear_endpoints(tmp_path: Path) -> None:
+    wn = np.linspace(450.0, 4000.0, 300)
+
+    def _make_jdx(peak: float) -> str:
+        abs_y = 0.75 * np.exp(-0.5 * ((wn - peak) / 22.0) ** 2)
+        lines = [
+            "##TITLE=watch_hist",
+            "##JCAMP-DX=4.24",
+            "##DATA TYPE=INFRARED SPECTRUM",
+            "##XUNITS=1/CM",
+            "##YUNITS=ABSORBANCE",
+            "##XFACTOR=1.0",
+            "##YFACTOR=1.0",
+            f"##FIRSTX={wn[0]:.2f}",
+            f"##LASTX={wn[-1]:.2f}",
+            f"##NPOINTS={len(wn)}",
+            "##XYDATA=(X++(Y..Y))",
+            *[f"{x:.2f} {y:.4f}" for x, y in zip(wn, abs_y)],
+            "##END=",
+        ]
+        return "\n".join(lines)
+
+    with TestClient(app) as client:
+        cfg_res = client.post("/api/watch/config", json={"watch_dir": str(tmp_path)})
+        assert cfg_res.status_code == 200
+
+        (tmp_path / "scan_one.dx").write_text(_make_jdx(1655.0), encoding="utf-8")
+        deadline = time.time() + 4.0
+        st1 = client.get("/api/watch/status").json()
+        while st1["event_id"] < 1 and time.time() < deadline:
+            time.sleep(0.1)
+            st1 = client.get("/api/watch/status").json()
+        assert st1["event_id"] >= 1
+        ev1 = st1["recent"][0]["event_id"]
+
+        (tmp_path / "scan_two.dx").write_text(_make_jdx(1080.0), encoding="utf-8")
+        deadline = time.time() + 4.0
+        st2 = client.get("/api/watch/status").json()
+        while len(st2["recent"]) < 2 and time.time() < deadline:
+            time.sleep(0.1)
+            st2 = client.get("/api/watch/status").json()
+
+        assert len(st2["recent"]) == 2
+        assert st2["recent"][0]["filename"] == "scan_two.dx"
+        assert st2["recent"][1]["filename"] == "scan_one.dx"
+        ev2 = st2["recent"][0]["event_id"]
+
+        # Clicking a demo sample must NOT lose watch-folder scans in server RAM
+        demo_res = client.post("/api/demo/trace_caffeine_miss")
+        assert demo_res.status_code == 200
+
+        r1 = client.get(f"/api/watch/event/{ev1}")
+        r2 = client.get(f"/api/watch/event/{ev2}")
+        assert r1.status_code == 200 and r1.json()["source"] == "watch:scan_one.dx"
+        assert r2.status_code == 200 and r2.json()["source"] == "watch:scan_two.dx"
+
+        # Clear RAM empties memory without touching files on disk
+        clr_res = client.post("/api/watch/clear")
+        assert clr_res.status_code == 200
+        assert clr_res.json()["recent"] == []
+        assert client.get(f"/api/watch/event/{ev1}").status_code == 404
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["scan_one.dx", "scan_two.dx"]
+
+        client.post("/api/watch/config", json={"watch_dir": None})
+
